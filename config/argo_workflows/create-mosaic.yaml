@@ -1,5 +1,5 @@
 apiVersion: argoproj.io/v1alpha1
-kind: WorkflowTemplate
+kind: Workflow
 metadata:
   generateName: create-mosaic-parallel-
   namespace: argo-workflows
@@ -123,8 +123,9 @@ spec:
       # Retry due to transient failures.
       retryStrategy:
         limit: "1"
-        retryPolicy: Always
+        retryPolicy: OnError
         backoff: { duration: "5s" }
+      activeDeadlineSeconds: 3600 # 1 hour. This should take 25 minutes.
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
@@ -198,8 +199,9 @@ spec:
       # Retry due to transient failures.
       retryStrategy:
         limit: "1"
-        retryPolicy: Always
+        retryPolicy: OnError
         backoff: { duration: "5s" }
+      activeDeadlineSeconds: 1800 # 30 minutes
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
@@ -234,8 +236,9 @@ spec:
       # Retry due to transient failures.
       retryStrategy:
         limit: "1"
-        retryPolicy: Always
+        retryPolicy: OnError
         backoff: { duration: "5s" }
+      activeDeadlineSeconds: 600 # 10 minutes
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
