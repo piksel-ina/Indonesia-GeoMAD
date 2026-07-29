@@ -36,7 +36,8 @@ def _write_cog(data_array: DataArray, out_file: str, roles: list[str] = ["data"]
         bigtiff=True,
         stats=True,
     )
-    cog.compute()
+    cog.compute(retries=3) # Retry transient failures (e.g. IRSA credential refresh
+                            # hiccups during S3 reads) at the task level.
 
     return pystac.Asset(media_type=pystac.MediaType.COG, href=out_file, roles=roles)
 
