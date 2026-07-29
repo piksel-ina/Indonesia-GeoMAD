@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
-kind: WorkflowTemplate
+kind: Workflow
 metadata:
-  name: create-mosaic-parallel
+  generateName: create-mosaic-parallel-
   namespace: argo-workflows
 
 spec:
@@ -35,8 +35,8 @@ spec:
 
   arguments:
     parameters:
-      - name: image-name # ?
-        value: "686410905891.dkr.ecr.ap-southeast-3.amazonaws.com/geomad:v20260721-1007"
+      - name: image-name
+        value: "686410905891.dkr.ecr.ap-southeast-3.amazonaws.com/geomad:v20260722-1417"
       - name: version
         value: "1.0.0"
       - name: output-bucket
@@ -44,15 +44,12 @@ spec:
       # - name: output-path
       #   value: geomad_s2
       - name: years
-      # As of 2026-07-20: 2020-2025 completed, 2019 processing, 2017-2018 not started.
-      # And 2022-2025 have been indexed as ODC datasets.
+      # As of 2026-07-27: 2020-2025 geomad processed and indexed to ODC, 2019 processed, and 2017-2018 not processed.
         # value: '["2017","2018","2019","2020","2021","2022","2023","2024","2025"]'
-        value: '["2025"]'
+        # value: '["2020","2021","2022","2023","2024","2025"]' # Done.
+        value: '["2017","2018","2019"]' # TODO: Run once geomad is ready, and indexed to ODC.
       - name: product
         value: s2_geomad_annual
-      # TODO: needed? It is auto.
-      # - name: out-product
-      #   value: geomad_s2_annual_mosaic_120
       - name: period
         value: P1Y
       - name: bands
@@ -84,7 +81,7 @@ spec:
 
           - name: create-rgb-cogs
             template: create-rgb-cog
-            depends: "create-band-cogs.AllSucceeded"
+            depends: "create-band-cogs.Succeeded"
             arguments:
               parameters:
                 - name: year
@@ -98,7 +95,7 @@ spec:
             # since Argo doesn't have a cheap way to gate per-year without a nested DAG.
             # Fine while parallelism is capped and volumes are small; revisit if this becomes
             # a bottleneck (e.g. split into a per-year sub-DAG called via withParam).
-            depends: "create-rgb-cogs.AllSucceeded"
+            depends: "create-rgb-cogs.Succeeded"
             arguments:
               parameters:
                 - name: year
@@ -123,6 +120,12 @@ spec:
         parameters:
           - name: year
           - name: band
+      # Retry due to transient failures.
+      retryStrategy:
+        limit: "1"
+        retryPolicy: OnError
+        backoff: { duration: "5s" }
+      activeDeadlineSeconds: 3600 # 1 hour. This should take 25 minutes.
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
@@ -193,15 +196,21 @@ spec:
       inputs:
         parameters:
           - name: year
+      # Retry due to transient failures.
+      retryStrategy:
+        limit: "1"
+        retryPolicy: OnError
+        backoff: { duration: "5s" }
+      activeDeadlineSeconds: 1800 # 30 minutes
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
         resources:
           requests:
-            memory: 2Gi
+            memory: 10Gi
             cpu: 1
           limits:
-            memory: 4Gi
+            memory: 12Gi
             cpu: 2
         env: *odc-env
         command: ["/entrypoint.sh"]
@@ -224,15 +233,21 @@ spec:
       inputs:
         parameters:
           - name: year
+      # Retry due to transient failures.
+      retryStrategy:
+        limit: "1"
+        retryPolicy: OnError
+        backoff: { duration: "5s" }
+      activeDeadlineSeconds: 600 # 10 minutes
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
         resources:
           requests:
-            memory: 2Gi
+            memory: 1Gi
             cpu: 1
           limits:
-            memory: 4Gi
+            memory: 2Gi
             cpu: 1
 
         env: *odc-env
@@ -249,5 +264,5 @@ spec:
               --period "{{workflow.parameters.period}}" \
               --resolution "{{workflow.parameters.resolution}}" \
               --s3-output-root "s3://{{workflow.parameters.output-bucket}}/" \
-              --bands "{{workflow.parameters.bands}}" \
+              --bands '{{workflow.parameters.bands}}' \
               $( [ "{{workflow.parameters.overwrite}}" = "true" ] && echo --overwrite )
