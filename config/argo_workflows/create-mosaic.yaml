@@ -36,7 +36,7 @@ spec:
   arguments:
     parameters:
       - name: image-name
-        value: "686410905891.dkr.ecr.ap-southeast-3.amazonaws.com/geomad:v20260722-1417"
+        value: "686410905891.dkr.ecr.ap-southeast-3.amazonaws.com/geomad:v20260729-1630"
       - name: version
         value: "1.0.0"
       - name: output-bucket
@@ -44,10 +44,10 @@ spec:
       # - name: output-path
       #   value: geomad_s2
       - name: years
-      # As of 2026-07-27: 2020-2025 geomad processed and indexed to ODC, 2019 processed, and 2017-2018 not processed.
+      # As of 2026-07-29: 2018-2025 geomad processed and indexed to ODC, and 2017 not processed.
         # value: '["2017","2018","2019","2020","2021","2022","2023","2024","2025"]'
-        # value: '["2020","2021","2022","2023","2024","2025"]' # Done.
-        value: '["2017","2018","2019"]' # TODO: Run once geomad is ready, and indexed to ODC.
+        value: '["2018","2019"]'
+        # value: '["2017"]' # TODO: Run once geomad is ready, and indexed to ODC.
       - name: product
         value: s2_geomad_annual
       - name: period
@@ -123,9 +123,10 @@ spec:
       # Retry due to transient failures.
       retryStrategy:
         limit: "1"
-        retryPolicy: OnError
+        retryPolicy: "OnFailure"
+        expression: "lastRetry.exitCode != '137'"
         backoff: { duration: "5s" }
-      activeDeadlineSeconds: 3600 # 1 hour. This should take 25 minutes.
+      activeDeadlineSeconds: 7200 # 2 hours. Each try takes 30-60 mins, plus scheduling time.
       container:
         image: "{{workflow.parameters.image-name}}"
         imagePullPolicy: IfNotPresent
@@ -199,7 +200,8 @@ spec:
       # Retry due to transient failures.
       retryStrategy:
         limit: "1"
-        retryPolicy: OnError
+        retryPolicy: "OnFailure"
+        expression: "lastRetry.exitCode != '137'"
         backoff: { duration: "5s" }
       activeDeadlineSeconds: 1800 # 30 minutes
       container:
@@ -236,7 +238,8 @@ spec:
       # Retry due to transient failures.
       retryStrategy:
         limit: "1"
-        retryPolicy: OnError
+        retryPolicy: "OnFailure"
+        expression: "lastRetry.exitCode != '137'"
         backoff: { duration: "5s" }
       activeDeadlineSeconds: 600 # 10 minutes
       container:
