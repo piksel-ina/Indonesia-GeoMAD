@@ -12,6 +12,7 @@ rm:
 exec:
 	docker compose exec -it geomad bash
 
+# 50km² grid of 10m² pixels.
 save-tasks:
 	docker compose exec -it geomad \
 		odc-stats save-tasks \
