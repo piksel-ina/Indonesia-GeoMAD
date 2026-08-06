@@ -44,10 +44,7 @@ spec:
       # - name: output-path
       #   value: geomad_s2
       - name: years
-      # As of 2026-07-29: 2018-2025 geomad processed and indexed to ODC, and 2017 not processed.
-        # value: '["2017","2018","2019","2020","2021","2022","2023","2024","2025"]'
-        value: '["2018","2019"]'
-        # value: '["2017"]' # TODO: Run once geomad is ready, and indexed to ODC.
+        value: '["2017","2018","2019","2020","2021","2022","2023","2024","2025"]'
       - name: product
         value: s2_geomad_annual
       - name: period

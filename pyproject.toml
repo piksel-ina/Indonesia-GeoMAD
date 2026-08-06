@@ -1,3 +1,8 @@
+# This section is needed so hltc ODC Stats plugin is available in the Docker image.
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "indonesia-geomad"
 version = "0.1.0"
