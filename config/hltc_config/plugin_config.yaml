@@ -38,5 +38,7 @@ chunks:
 mask_band: "scl"
 
 tide_model_dir: "/home/jovyan/data/coastlines/tide_models"
+# tide_model_dir: "/Users/wj/Projects/indonesia-coastlines/tide_models"
 
 tide_model: "FES2022"
+# tide_model: "EOT20"

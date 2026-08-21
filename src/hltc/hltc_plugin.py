@@ -1,20 +1,17 @@
-from collections.abc import Iterable, Sequence
-from datacube.model import Dataset
-from odc.geo.geobox import GeoBox
-from odc.stats.plugins._registry import register, StatsPluginInterface
-from odc.stats.io import load_with_native_transform
-from eo_tides.eo import pixel_tides
 import logging
+from collections.abc import Iterable
+
 import numpy as np
 import xarray as xr
-import dask.array as da
+from eo_tides.eo import pixel_tides
 from odc.algo import (
-    int_geomedian,
     enum_to_bool,
-    mask_cleanup,
     erase_bad,
+    int_geomedian,
     keep_good_only,
+    mask_cleanup,
 )
+from odc.stats.plugins._registry import StatsPluginInterface, register
 
 """
 odc-stats plug-in for high and low tide composites

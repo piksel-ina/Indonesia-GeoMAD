@@ -1,0 +1,365 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: stats-s2-hltc-rolling3y-
+  namespace: argo-workflows
+
+spec:
+  entrypoint: workflow-entrypoint
+  serviceAccountName: argo-workflows-executor
+
+  podGC:
+    strategy: OnPodSuccess
+
+  ttlStrategy:
+    secondsAfterSuccess: 5000
+    secondsAfterFailure: 5000
+
+  artifactGC:
+    strategy: OnWorkflowDeletion
+    forceFinalizerRemoval: true
+
+  # TODO: Tune resources.
+  nodeSelector:
+    data-production: r12xlarge
+  tolerations:
+    - key: data-production
+      operator: Equal
+      value: r12xlarge
+      effect: NoSchedule
+
+  podMetadata:
+    annotations:
+      karpenter.sh/do-not-disrupt: "true"
+
+  parallelism: 1
+  # parallelism: 30 # TODO: Increase parallelism once tested.
+
+  volumes:
+    - name: efs-public-data
+      persistentVolumeClaim:
+        claimName: efs-public-data
+
+  arguments:
+    parameters:
+      - name: image-name
+        value: "686410905891.dkr.ecr.ap-southeast-3.amazonaws.com/geomad:v20260729-1630"
+
+      - name: version
+        value: "0.0.0" # TODO: update to 1.0.0 once tested.
+
+      - name: output-bucket
+        value: piksel-staging-public-data
+
+      - name: output-path
+        value: hltc_s2
+
+      - name: grid
+        # 20km² grid of 10m² pixels.
+        value: "EPSG:6933;10;2000"
+
+      - name: frequency
+        value: "rolling-3years"
+
+      - name: temporal-range
+        value: "2023--P3Y"
+
+      - name: input-products
+        value: "s2_l2a" # This is also in main config. Can we deduplicate?
+
+      - name: cloud-cover-max
+        value: "20"
+
+      - name: coastline-geojson-url
+        # 10km grid - basic coastline intersection dataset.
+        value: "https://raw.githubusercontent.com/piksel-ina/Indonesia-coastlines/main/data/raw/indonesia_10km_tiles_coast.geojson"
+        # value: "https://raw.githubusercontent.com/piksel-ina/indonesia-coastlines/main/data/raw/indonesia_50km_tiles_coast.geojson"
+
+      - name: test-tile-limit
+        value: "1"
+
+      - name: db-path
+        # TODO: Value depends on version, and year. Can this be dynamic?
+        value: /data/public/hltc_task/0.0.0/2023/s2_l2a_2023--P3Y_20km_tilelist.db
+
+      - name: main-config-path
+        value: "https://raw.githubusercontent.com/piksel-ina/Indonesia-GeoMAD/main/config/hltc_config/main_config.yaml"
+
+      - name: plugin-config-path
+        value: "https://raw.githubusercontent.com/piksel-ina/Indonesia-GeoMAD/main/config/hltc_config/plugin_config.yaml"
+
+      - name: overwrite
+        value: "false"
+
+  templates:
+    - name: workflow-entrypoint
+      dag:
+        tasks:
+          - name: generate-tasks
+            template: generate-tasks
+            arguments:
+              parameters:
+                - name: grid
+                  value: "{{workflow.parameters.grid}}"
+                - name: frequency
+                  value: "{{workflow.parameters.frequency}}"
+                - name: temporal-range
+                  value: "{{workflow.parameters.temporal-range}}"
+                - name: input-products
+                  value: "{{workflow.parameters.input-products}}"
+                - name: cloud-cover-max
+                  value: "{{workflow.parameters.cloud-cover-max}}"
+                - name: coastline-geojson-url
+                  value: "{{workflow.parameters.coastline-geojson-url}}"
+                - name: output-db-path
+                  value: "{{workflow.parameters.db-path}}"
+                - name: test-tile-limit
+                  value: "{{workflow.parameters.test-tile-limit}}"
+                - name: overwrite
+                  value: "{{workflow.parameters.overwrite}}"
+
+          - name: process-tile
+            depends: generate-tasks.Succeeded
+            template: process
+            arguments:
+              parameters:
+                - name: tile-id
+                  value: "{{item}}"
+                - name: db-path
+                  value: "{{workflow.parameters.db-path}}"
+                - name: output-bucket
+                  value: "{{workflow.parameters.output-bucket}}"
+                - name: output-path
+                  value: "{{workflow.parameters.output-path}}"
+                - name: plugin-config-path
+                  value: "{{workflow.parameters.plugin-config-path}}"
+                - name: main-config-path
+                  value: "{{workflow.parameters.main-config-path}}"
+                - name: overwrite
+                  value: "{{workflow.parameters.overwrite}}"
+            withParam: "{{tasks.generate-tasks.outputs.parameters.tile-ids}}"
+
+
+    - name: generate-tasks
+      inputs:
+        parameters:
+          - name: grid
+          - name: frequency
+          - name: temporal-range
+          - name: input-products
+          - name: cloud-cover-max
+          - name: coastline-geojson-url
+          - name: output-db-path
+          - name: test-tile-limit
+          - name: overwrite
+      outputs:
+        parameters:
+          - name: tile-ids
+            valueFrom:
+              path: /tmp/tile-ids.json
+      container:
+        image: "{{workflow.parameters.image-name}}"
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            memory: 2Gi
+            cpu: 2
+          limits:
+            memory: 2Gi
+            cpu: 2
+        volumeMounts:
+          - name: efs-public-data
+            mountPath: /data/public
+        env:
+          - name: AWS_DEFAULT_REGION
+            value: "ap-southeast-3"
+          - name: DATACUBE_CONFIG_PATH
+            value: /etc/datacube/datacube.conf
+          - name: ODC_DEFAULT_DB_HOSTNAME
+            value: "pg-proxy-service.database.svc.cluster.local"
+          - name: ODC_DEFAULT_DB_PORT
+            value: "6432"
+          - name: ODC_DEFAULT_DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: odc
+                key: username
+          - name: ODC_DEFAULT_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: odc
+                key: password
+          - name: ODC_DEFAULT_DB_DATABASE
+            valueFrom:
+              secretKeyRef:
+                name: odc
+                key: username # TODO: Fix `username` used as DB name.
+        command: ["/entrypoint.sh"]
+        args:
+          - /bin/bash
+          - "-c"
+          - |
+            set -ex
+
+            mkdir -p "$(dirname "{{inputs.parameters.output-db-path}}")"
+
+            OVERWRITE_ARGS=""
+            if [ "{{inputs.parameters.overwrite}}" = "true" ]; then
+              OVERWRITE_ARGS="--overwrite"
+            fi
+
+            if [ ! -f "{{inputs.parameters.output-db-path}}" ] || [ "{{inputs.parameters.overwrite}}" = "true" ]; then
+              odc-stats save-tasks \
+                  --frequency "{{inputs.parameters.frequency}}" \
+                  --grid "{{inputs.parameters.grid}}" \
+                  --temporal-range "{{inputs.parameters.temporal-range}}" \
+                  --input-products "{{inputs.parameters.input-products}}" \
+                  --dataset-filter="{\"cloud_cover\": [0,{{inputs.parameters.cloud-cover-max}}]}" \
+                  $OVERWRITE_ARGS \
+                  "{{inputs.parameters.output-db-path}}"
+            else
+              echo "DB already exists at {{inputs.parameters.output-db-path}}, skipping save-tasks (set overwrite=true to force)."
+            fi
+
+            python3 <<'PYEOF'
+            import json
+            import sys
+
+            import geopandas as gpd
+            from shapely.geometry import box
+            from odc.stats.tasks import TaskReader
+
+            output_db_path = "{{inputs.parameters.output-db-path}}"
+            coastline_url = "{{inputs.parameters.coastline-geojson-url}}"
+            test_tile_limit = int("{{inputs.parameters.test-tile-limit}}")
+
+            reader = TaskReader(output_db_path)
+
+            records = []
+            for period, ix, iy in reader.all_tiles:
+                geobox = reader._gridspec.tile_geobox((ix, iy))
+                minx, miny, maxx, maxy = geobox.extent.boundingbox
+                records.append({
+                    "period": period,
+                    "ix": ix,
+                    "iy": iy,
+                    "geometry": box(minx, miny, maxx, maxy),
+                })
+
+            tasks_gdf = gpd.GeoDataFrame(records, crs=reader._gridspec.crs)
+
+            coastline_gdf = gpd.read_file(coastline_url).to_crs(tasks_gdf.crs)
+            coastal_gdf = tasks_gdf[tasks_gdf.intersects(coastline_gdf.union_all())]
+            print(f"tasks: {len(tasks_gdf)}, coastal: {len(coastal_gdf)}", file=sys.stderr)
+
+            coastal_keys = set(zip(coastal_gdf["ix"], coastal_gdf["iy"]))
+
+            tile_ids = []
+            for period, ix, iy in reader.all_tiles:
+                if (ix, iy) in coastal_keys:
+                    tile_ids.append(f"{period}/{ix:+04d}/{iy:+04d}")
+
+            if test_tile_limit > 0:
+                tile_ids = tile_ids[:test_tile_limit]
+
+            print(f"selected tiles: {len(tile_ids)}", file=sys.stderr)
+            with open("/tmp/tile-ids.json", "w") as f:
+                json.dump(tile_ids, f)
+            PYEOF
+
+
+    - name: process
+      inputs:
+        parameters:
+          - name: tile-id
+          - name: db-path
+          - name: output-bucket
+          - name: output-path
+          - name: main-config-path
+          - name: plugin-config-path
+          - name: overwrite
+      container:
+        image: "{{workflow.parameters.image-name}}"
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            memory: 128Gi
+            cpu: 14
+          limits:
+            cpu: 16
+            memory: 128Gi
+
+        volumeMounts:
+          - name: efs-public-data
+            mountPath: /data/public
+            readOnly: true
+
+        env:
+          - name: AWS_DEFAULT_REGION
+            value: "ap-southeast-3"
+          - name: DATACUBE_CONFIG_PATH
+            value: /etc/datacube/datacube.conf
+          - name: ODC_DEFAULT_DB_HOSTNAME
+            value: "pg-proxy-service.database.svc.cluster.local"
+          - name: ODC_DEFAULT_DB_PORT
+            value: "6432"
+          - name: ODC_DEFAULT_DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: odc
+                key: username
+          - name: ODC_DEFAULT_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: odc
+                key: password
+          - name: ODC_DEFAULT_DB_DATABASE
+            valueFrom:
+              secretKeyRef:
+                name: odc
+                key: username # TODO: Fix `username` used as DB name.
+
+        command: ["/entrypoint.sh"]
+        args:
+          - /bin/bash
+          - "-c"
+          - |
+            set -ex
+
+            echo "Processing tile: {{inputs.parameters.tile-id}}"
+            echo "Using DB at: {{inputs.parameters.db-path}}"
+
+            OVERWRITE_ARGS=""
+            if [ "{{inputs.parameters.overwrite}}" = "true" ]; then
+              OVERWRITE_ARGS="--overwrite"
+            fi
+
+            odc-stats run \
+              "{{inputs.parameters.db-path}}" \
+              {{inputs.parameters.tile-id}} \
+              --config="{{inputs.parameters.main-config-path}}" \
+              --plugin="hltc.HLTidalComposites" \
+              --plugin-config="{{inputs.parameters.plugin-config-path}}" \
+              --threads="8" \
+              --memory-limit="128Gi" \
+              --location="s3://{{inputs.parameters.output-bucket}}/{{inputs.parameters.output-path}}/{{workflow.parameters.version}}/" \
+              $OVERWRITE_ARGS
+
+            echo "Completed tile: {{inputs.parameters.tile-id}}"
+
+            echo "=== Memory usage (cgroup) ==="
+
+            peak_file=/sys/fs/cgroup/memory.peak
+
+            [ -r "$peak_file" ] ||
+            peak_file=/sys/fs/cgroup/memory/memory.max_usage_in_bytes
+
+            if [ -r "$peak_file" ]; then
+              peak_bytes=$(cat "$peak_file")
+              peak_human=$(numfmt --to=iec-i --suffix=B "$peak_bytes")
+              echo "Peak memory usage: $peak_human"
+            else
+              echo "Peak memory: unavailable"
+            fi
+
+            echo "Completed tile: {{inputs.parameters.tile-id}}"
