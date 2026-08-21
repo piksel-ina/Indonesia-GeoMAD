@@ -5,7 +5,7 @@ product:
   version: 1.0.0
   product_family: geomedian
   region_code_format: "x{x:04d}y{y:04d}"
-  collections_site: "collections.staging.piksel.big.go.id"
+  collections_site: "collections.staging.piksel.big.go.id" # TODO: This site is unavailable.
   producer: "big.go.id"
   naming_conventions_values: "de-indonesia-"
   explorer_path: "https://explorer.staging.piksel.big.go.id/"
@@ -22,7 +22,7 @@ cog_opts:
   zlevel: 9
   overrides:
     rgba:
-      compress: JPEG
+      compress: JPEG # Is it worth reducing file size to lose data? Even if it is just for viz.
       jpeg_quality: 90
 
 max_processing_time: 7200

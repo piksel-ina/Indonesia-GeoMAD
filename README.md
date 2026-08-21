@@ -113,3 +113,13 @@ uv sync --extra notebook
 ## Low Resolution COGs
 
 For visualisation, we make low resolution mosaic COGs of the S2 GeoMAD Annual product.
+
+
+
+
+## High, Low tide composites
+
+### Quickstart dev
+1. Go here https://sandbox.staging.piksel.big.go.id/, sign in.
+1. Open the terminal and clone this repo.
+1. 
