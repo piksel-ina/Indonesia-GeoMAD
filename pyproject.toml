@@ -49,6 +49,7 @@ notebook = [
   "folium>=0.20.0",
   "contextily>=1.6.2",
   "jupyter-book>=2.0.0a0",
+  "xarray-spatial[vector]>=0.10.17",
 ]
 
 [tool.uv]
