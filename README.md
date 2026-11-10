@@ -25,9 +25,9 @@ This repository supports generation of multiple spectral statistics:
 ## Manage Development Environment
 
 ### ODC
-To build Docker images and run containerised PostgreSQL/PostGIS and ODC locally, follow [this quickstart](https://github.com/piksel-ina/piksel-core/blob/main/README.md#quick-start) and then in that env run `make index-s2-gm-annual` so the GeoMAD product has datasets. Export these so we can then connect to the local ODC-enabled database:
+To build Docker images and run containerised PostgreSQL/PostGIS and ODC locally, follow [this quickstart](https://github.com/piksel-ina/inadc-odc/blob/main/README.md#quick-start) and then in that env run `make index-s2gm` so the GeoMAD product has datasets. Export these so we can then connect to the local ODC-enabled database:
 ```bash
-# Use the secrets you set up here: https://github.com/piksel-ina/piksel-core/blob/main/.env.example
+# Use the secrets you set up here: https://github.com/piksel-ina/inadc-odc/blob/main/.env.example
 export ODC_DEFAULT_DB_USERNAME=X
 export ODC_DEFAULT_DB_DATABASE=X
 export ODC_DEFAULT_DB_HOSTNAME=X

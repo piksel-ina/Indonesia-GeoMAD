@@ -1,4 +1,4 @@
-# environment and network are adjusted for local development alongside piksel-core services
+# environment and network are adjusted for local development alongside inadc-odc services
 services:
   geomad:
     build:
